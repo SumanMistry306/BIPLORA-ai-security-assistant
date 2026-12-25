@@ -7,5 +7,8 @@
     "dev": "npm --prefix backend run dev",
     "start": "npm --prefix backend start",
     "test": "npm --prefix backend test"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0"
   }
 }
