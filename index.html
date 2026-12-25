@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#050505">
+    <meta name="description" content="BIPLORA — a cybersecurity learning and defensive research assistant.">
+    <title>BIPLORA | Cybersecurity AI Assistant</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-container">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+        <div class="sidebar-header">
+            <a class="brand" href="#" id="homeBrand" aria-label="BIPLORA home">
+                <img src="assets/biplora-logo-neon.png" alt="BIPLORA logo" class="brand-logo">
+                <span class="brand-copy"><strong>BIPLORA</strong><small>CYBERSECURITY AI</small></span>
+            </a>
+            <p class="creator">DEVELOPED BY SUMAN</p>
+        </div>
+        <button class="new-chat-btn" id="newChatBtn"><i class="fa-solid fa-plus"></i> New Session</button>
+        <div class="sidebar-menu">
+            <div class="section-heading"><span>Terminal sessions</span><span class="live-dot" aria-hidden="true"></span></div>
+            <ul id="historyList" class="history-list" aria-label="Saved sessions"></ul>
+            <p id="emptyHistory" class="empty-history">Your sessions will appear here.</p>
+        </div>
+        <div class="sidebar-footer">
+            <button id="clearAllBtn" class="utility-btn danger"><i class="fa-regular fa-trash-can"></i> Clear history</button>
+            <span class="sidebar-version">BIPLORA · LEARN RESPONSIBLY</span>
+        </div>
+    </aside>
+
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+    <main class="main-content">
+        <nav class="top-nav" aria-label="Session controls">
+            <div class="nav-left">
+                <button id="toggleSidebarBtn" class="icon-btn mobile-only" aria-label="Open navigation"><i class="fa-solid fa-bars"></i></button>
+                <div class="session-heading">
+                    <span class="eyebrow">SECURE WORKSPACE</span>
+                    <h1 id="currentSessionTitle">BIPLORA Dashboard</h1>
+                </div>
+            </div>
+            <div class="nav-actions">
+                <span class="status-label"><span class="status-dot"></span> READY</span>
+                <button id="settingsBtn" class="icon-btn" aria-label="About and help" title="About and help"><i class="fa-solid fa-circle-info"></i></button>
+                <button id="downloadChatBtn" class="icon-btn" aria-label="Export session" title="Export session"><i class="fa-solid fa-arrow-down-to-line"></i></button>
+            </div>
+        </nav>
+
+        <section class="welcome-screen" id="welcomeScreen">
+            <div class="dashboard-content">
+                <div class="hero">
+                    <div class="hero-logo-wrap">
+                        <img src="assets/biplora-logo-neon.png" alt="BIPLORA original logo" class="hero-logo">
+                    </div>
+                    <div class="hero-copy">
+                        <span class="eyebrow accent">INTELLIGENCE. DEFENSE. LEARNING.</span>
+                        <h2>Security knowledge,<br><span>with purpose.</span></h2>
+                        <p class="desc">Your AI companion for secure scripting, responsible OSINT, and authorized security labs.</p>
+                        <div class="hero-signature"><span class="status-dot"></span> DEVELOPED BY SUMAN</div>
+                    </div>
+                    <div class="hero-orbit orbit-one" aria-hidden="true"></div>
+                    <div class="hero-orbit orbit-two" aria-hidden="true"></div>
+                    <span class="network-node node-one" aria-hidden="true"></span>
+                    <span class="network-node node-two" aria-hidden="true"></span>
+                    <span class="network-node node-three" aria-hidden="true"></span>
+                </div>
+
+                <div class="content-heading">
+                    <div><span class="eyebrow">EXPLORE THE WORKSPACE</span><h2>Choose a focus area</h2></div>
+                    <span class="heading-note">Three specialist workspaces · One assistant</span>
+                </div>
+                <div class="module-grid">
+                    <button class="module-card" data-module="scripting">
+                        <span class="module-number">01 / BUILD</span>
+                        <span class="module-icon"><i class="fa-solid fa-terminal"></i></span>
+                        <strong>Scripting</strong>
+                        <span class="module-description">Write, understand, and improve secure Python and Bash scripts.</span>
+                        <span class="module-link">OPEN WORKSPACE <i class="fa-solid fa-arrow-right"></i></span>
+                    </button>
+                    <button class="module-card" data-module="osint">
+                        <span class="module-number">02 / RESEARCH</span>
+                        <span class="module-icon"><i class="fa-solid fa-magnifying-glass-chart"></i></span>
+                        <strong>OSINT assistance</strong>
+                        <span class="module-description">Learn lawful public-source research and responsible reporting.</span>
+                        <span class="module-link">OPEN WORKSPACE <i class="fa-solid fa-arrow-right"></i></span>
+                    </button>
+                    <button class="module-card" data-module="labs">
+                        <span class="module-number">03 / PRACTICE</span>
+                        <span class="module-icon"><i class="fa-solid fa-shield-halved"></i></span>
+                        <strong>Authorized labs</strong>
+                        <span class="module-description">Build security skills in intentionally vulnerable, authorized labs.</span>
+                        <span class="module-link">OPEN WORKSPACE <i class="fa-solid fa-arrow-right"></i></span>
+                    </button>
+                </div>
+                <button class="help-card" id="helpModuleBtn">
+                    <span class="help-icon"><i class="fa-regular fa-circle-question"></i></span>
+                    <span class="help-copy"><strong>Help &amp; support</strong><small>Platform guidance, troubleshooting, and responsible-use FAQs.</small></span>
+                    <i class="fa-solid fa-arrow-right help-arrow"></i>
+                </button>
+                <p class="responsible-note"><i class="fa-solid fa-lock"></i> Use only on systems you own or have explicit permission to assess.</p>
+            </div>
+        </section>
+
+        <section class="module-view hidden" id="moduleView" aria-live="polite">
+            <div class="module-view-card">
+                <button class="back-link" id="backToDashboard"><i class="fa-solid fa-arrow-left"></i> Dashboard</button>
+                <span class="module-icon large" id="moduleIcon"><i class="fa-solid fa-terminal"></i></span>
+                <span class="eyebrow accent" id="moduleEyebrow"></span>
+                <h2 id="moduleTitle"></h2>
+                <p id="moduleDescription"></p>
+                <div class="prompt-list" id="promptList"></div>
+                <p class="module-hint">Ask a question below, or choose a starter prompt to begin.</p>
+            </div>
+        </section>
+
+        <section class="chat-container hidden" id="chatBox" aria-label="Conversation" aria-live="polite"></section>
+
+        <div class="input-container hidden" id="inputContainer">
+            <div id="imagePreviewContainer" class="image-preview-container hidden">
+                <img id="imagePreview" src="" alt="Selected image preview">
+                <button id="removeImageBtn" class="remove-img-btn" aria-label="Remove image"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="input-wrapper">
+                <input type="file" id="fileInput" accept="image/*" class="hidden">
+                <button id="uploadBtn" class="input-action-btn" title="Attach an image" aria-label="Attach an image"><i class="fa-regular fa-image"></i></button>
+                <button id="voiceBtn" class="input-action-btn" title="Voice input" aria-label="Start voice input"><i class="fa-solid fa-microphone"></i></button>
+                <textarea id="userInput" rows="1" placeholder="Ask a security or scripting question..." aria-label="Message BIPLORA"></textarea>
+                <button id="sendBtn" class="send-btn" aria-label="Send message"><i class="fa-solid fa-arrow-up"></i></button>
+                <button id="stopGenerationBtn" class="send-btn stop-btn hidden" aria-label="Stop response"><i class="fa-solid fa-stop"></i></button>
+            </div>
+            <div class="input-footer"><span>Enter to send · Shift + Enter for a new line</span><span>AI can make mistakes. Verify before acting.</span></div>
+        </div>
+    </main>
+</div>
+
+<div class="modal-backdrop hidden" id="welcomeModal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+    <div class="welcome-modal">
+        <button class="modal-close" id="closeWelcomeBtn" aria-label="Close welcome dialog"><i class="fa-solid fa-xmark"></i></button>
+        <img src="assets/biplora-logo-neon.png" alt="" class="modal-logo">
+        <span class="eyebrow accent">DEVELOPED BY SUMAN</span>
+        <h2 id="welcomeTitle">Welcome to BIPLORA</h2>
+        <p>Your intelligent cybersecurity AI assistant.</p>
+        <button class="primary-btn" id="enterDashboardBtn">Enter dashboard <i class="fa-solid fa-arrow-right"></i></button>
+    </div>
+</div>
+
+<div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="info-modal">
+        <button class="modal-close" id="closeSettingsBtn" aria-label="Close help dialog"><i class="fa-solid fa-xmark"></i></button>
+        <span class="eyebrow accent">BIPLORA / SUPPORT</span>
+        <h2 id="settingsTitle">Help &amp; responsible use</h2>
+        <p>BIPLORA supports defensive learning, secure coding, lawful public-source research, and practice in systems you own or are explicitly authorized to test.</p>
+        <ul>
+            <li>Never share passwords, API keys, or private information in a chat.</li>
+            <li>Use lab guidance only in controlled, authorized environments.</li>
+            <li>Session history is stored in this browser's local storage.</li>
+            <li>AI answers may be incomplete; verify commands and advice before use.</li>
+        </ul>
+        <button class="primary-btn" id="closeSettingsDoneBtn">Got it</button>
+    </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="script.js"></script>
+</body>
+</html>

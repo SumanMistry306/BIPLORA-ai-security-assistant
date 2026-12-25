@@ -1,0 +1,19 @@
+{
+  "name": "biplora-backend",
+  "version": "1.0.0",
+  "description": "BIPLORA cybersecurity AI assistant backend",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "overrides": {
+    "qs": "^6.16.3"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}
