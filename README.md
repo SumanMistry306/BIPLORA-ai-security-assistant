@@ -4,7 +4,7 @@
 
 ## Overview
 
-BIPLORA AI provides a browser chat interface backed by an OpenRouter-compatible chat-completions API. The frontend is served as static files; a small Express server supports local development, while a Vercel serverless function handles the same-origin API route in deployment. Provider credentials are read by the server and are not sent to the browser.
+BIPLORA AI provides a browser chat interface backed by Google's Gemini API through the official `@google/genai` SDK. The frontend is served as static files; a small Express server supports local development, while a Vercel serverless function handles the same-origin API route in deployment. Provider credentials are read by the server and are not sent to the browser.
 
 The project is intended to support secure scripting, lawful public-source research, and learning in systems the user owns or is authorized to assess. It is not a substitute for professional security review or independent verification.
 
@@ -31,7 +31,7 @@ Conversation history is stored in the browser's `localStorage`; it is not synchr
 
 - **Frontend:** HTML, CSS, and browser JavaScript; no frontend framework or build step.
 - **Local backend:** Node.js and Express.
-- **AI provider:** OpenRouter by default, using an OpenAI-compatible chat-completions endpoint.
+- **AI provider:** Google Gemini, using the `gemini-3.6-flash` model.
 - **Production routing:** Vercel static hosting and a serverless function.
 - **Persistence:** Browser `localStorage` only; no application database.
 
@@ -40,10 +40,11 @@ Browser (static UI)
   └── same-origin POST /api/ai (SSE stream)
         ├── Local: Express -> backend/ai-http.cjs
         └── Vercel: api/ai.js -> backend/ai-http.cjs
-              └── OpenRouter-compatible provider
+              └── Google Gemini API
 ```
 
-The server reads `AI_API_KEY` from its environment and adds it to the provider request. The key is not embedded in frontend code or returned in API responses.
+The server reads `GEMINI_API_KEY` from its environment and authenticates with Google Gemini. The key is not embedded in frontend code or returned in API responses.
+For compatibility, it also recognizes the existing Vercel variable `Gemini_API_Key`; new deployments should use the uppercase `GEMINI_API_KEY`.
 
 ## Project structure
 
@@ -75,8 +76,8 @@ The server reads `AI_API_KEY` from its environment and adds it to the provider r
 
 ## Requirements
 
-- Node.js 18.11 or newer.
-- An OpenRouter API key, or credentials for another supported OpenAI-compatible provider, to receive AI-generated replies. The UI can load without a key; the API returns a configuration error until one is set.
+- Node.js 22 or newer.
+- A Google Gemini API key to receive AI-generated replies. The UI can load without a key; the API returns a configuration error until one is set.
 
 ## Install and run locally
 
@@ -92,7 +93,7 @@ To configure a local provider key, copy the example file and edit `backend/.env`
 Copy-Item backend/.env.example backend/.env
 ```
 
-Set `AI_API_KEY` in `backend/.env` and keep that file private. Then start the app:
+Set `GEMINI_API_KEY` in `backend/.env` and keep that file private. Then start the app:
 
 ```sh
 npm run dev
@@ -114,10 +115,7 @@ Set these in `backend/.env` for local development or in the backend deployment e
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `AI_PROVIDER` | No | `openrouter` | Provider selection. Currently supports `openrouter`. |
-| `AI_API_KEY` | Yes for provider-backed replies | None | Secret key used only by the backend. |
-| `AI_API_BASE_URL` | No | `https://openrouter.ai/api/v1` | HTTPS base URL for an OpenAI-compatible chat-completions API. |
-| `AI_MODEL` | No | `openai/gpt-4o-mini` | Model identifier available to the configured provider account. |
+| `GEMINI_API_KEY` | Yes for provider-backed replies | None | Google Gemini API key used only by the backend. |
 | `PORT` | No | `5000` | Local Express listening port. |
 
 `backend/.env.example` contains placeholders only. Do not commit `.env` files or put provider keys in browser code.
@@ -125,7 +123,7 @@ Set these in `backend/.env` for local development or in the backend deployment e
 ## Deploy to Vercel
 
 1. Import this repository into Vercel or deploy the project root with the Vercel CLI.
-2. Set `AI_PROVIDER`, `AI_API_KEY`, and `AI_MODEL` in the Vercel project's environment variables. Set `AI_API_BASE_URL` only when using a different compatible HTTPS endpoint.
+2. Set `GEMINI_API_KEY` in the Vercel project's environment variables.
 3. Apply the variables to the desired deployment environments and redeploy so the function receives them.
 4. Open the deployed site and send a short prompt. The route is defined by `api/ai.js` and rewritten by `vercel.json`.
 
