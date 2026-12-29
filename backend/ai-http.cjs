@@ -10,7 +10,7 @@ function respondWithError(res, error) {
   if (error instanceof AIServiceError) {
     return res.status(error.statusCode).json({ error: error.message, code: error.code });
   }
-  console.error("[BIPLORA] AI request failed:", error);
+  console.error("[HEXER] AI request failed:", error);
   return res.status(500).json({ error: "The AI service could not process this request." });
 }
 
@@ -86,7 +86,7 @@ async function handleAIRequest(req, res) {
     }
   } catch (error) {
     if (requestController.signal.aborted || res.destroyed) return;
-    console.error("[BIPLORA] AI stream failed:", error.code || "AI_PROVIDER_ERROR", error.message);
+    console.error("[HEXER] AI stream failed:", error.code || "AI_PROVIDER_ERROR", error.message);
     const message = error instanceof AIServiceError
       ? error.message
       : "The AI response stream could not be completed.";

@@ -1,10 +1,10 @@
-# BIPLORA AI
+# HEXER
 
 **A browser-based AI assistant for secure coding, responsible public-source research, and defensive cybersecurity learning.**
 
 ## Overview
 
-BIPLORA AI provides a browser chat interface backed by Google's Gemini API through the official `@google/genai` SDK. The frontend is served as static files; a small Express server supports local development, while a Vercel serverless function handles the same-origin API route in deployment. Provider credentials are read by the server and are not sent to the browser.
+HEXER provides a browser chat interface backed by Google's Gemini API. The frontend is served as static files; a small Express server supports local development, while a Vercel serverless function handles the same-origin API route in deployment. Provider credentials are read by the server and are not sent to the browser.
 
 The project is intended to support secure scripting, lawful public-source research, and learning in systems the user owns or is authorized to assess. It is not a substitute for professional security review or independent verification.
 
@@ -25,13 +25,13 @@ The project is intended to support secure scripting, lawful public-source resear
 - A local Express API and a Vercel serverless adapter for `POST /api/ai`.
 - Request validation, bounded request sizes, provider timeouts, and a limited retry for temporary provider failures.
 
-Conversation history is stored in the browser's `localStorage`; it is not synchronized across browsers or devices and is not stored by a BIPLORA database.
+Conversation history is stored in the browser's `localStorage`; it is not synchronized across browsers or devices and is not stored by a HEXER database.
 
 ## Technology and architecture
 
 - **Frontend:** HTML, CSS, and browser JavaScript; no frontend framework or build step.
 - **Local backend:** Node.js and Express.
-- **AI provider:** Google Gemini, using the `gemini-3.6-flash` model.
+- **AI provider:** Google Gemini, using the official `@google/genai` SDK and the `gemini-3.6-flash` model.
 - **Production routing:** Vercel static hosting and a serverless function.
 - **Persistence:** Browser `localStorage` only; no application database.
 
@@ -43,8 +43,7 @@ Browser (static UI)
               └── Google Gemini API
 ```
 
-The server reads `GEMINI_API_KEY` from its environment and authenticates with Google Gemini. The key is not embedded in frontend code or returned in API responses.
-For compatibility, it also recognizes the existing Vercel variable `Gemini_API_Key`; new deployments should use the uppercase `GEMINI_API_KEY`.
+The server reads `GEMINI_API_KEY` from its environment and authenticates with Google Gemini. It also recognizes the existing Vercel variable `Gemini_API_Key` for compatibility. The key is not embedded in frontend code or returned in API responses.
 
 ## Project structure
 
@@ -118,7 +117,7 @@ Set these in `backend/.env` for local development or in the backend deployment e
 | `GEMINI_API_KEY` | Yes for provider-backed replies | None | Google Gemini API key used only by the backend. |
 | `PORT` | No | `5000` | Local Express listening port. |
 
-`backend/.env.example` contains placeholders only. Do not commit `.env` files or put provider keys in browser code.
+The backend uses the supported `gemini-3.6-flash` model. `backend/.env.example` contains placeholders only. Do not commit `.env` files or put provider keys in browser code.
 
 ## Deploy to Vercel
 

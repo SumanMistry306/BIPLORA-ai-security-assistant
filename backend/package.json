@@ -1,7 +1,7 @@
 {
-  "name": "biplora-backend",
+  "name": "hexer-backend",
   "version": "1.0.0",
-  "description": "BIPLORA cybersecurity AI assistant backend",
+  "description": "HEXER cybersecurity AI assistant backend",
   "main": "server.js",
   "type": "module",
   "engines": {

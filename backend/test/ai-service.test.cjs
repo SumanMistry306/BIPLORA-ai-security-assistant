@@ -93,7 +93,7 @@ test("uses the Gemini API securely and maps chat and image inputs", async t => {
   });
   assert.equal(body.contents[1].role, "model");
   assert.equal(body.contents[1].parts[0].text, "Earlier answer");
-  assert.equal(body.systemInstruction.parts[0].text.includes("BIPLORA"), true);
+  assert.equal(body.systemInstruction.parts[0].text.includes("HEXER"), true);
 });
 
 test("reads Gemini configuration only from server environment", () => {

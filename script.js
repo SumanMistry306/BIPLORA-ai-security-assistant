@@ -18,6 +18,8 @@ const elements = {
     removeImageBtn: document.getElementById('removeImageBtn'),
     voiceBtn: document.getElementById('voiceBtn'),
     currentSessionTitle: document.getElementById('currentSessionTitle'),
+    statusIndicator: document.getElementById('statusIndicator'),
+    statusText: document.getElementById('statusText'),
     toggleSidebarBtn: document.getElementById('toggleSidebarBtn'),
     sidebar: document.getElementById('sidebar'),
     sidebarOverlay: document.getElementById('sidebarOverlay'),
@@ -31,9 +33,14 @@ const elements = {
     moduleDescription: document.getElementById('moduleDescription')
 };
 
-const STORAGE_KEY = 'biplora-sessions';
-const LEGACY_STORAGE_KEY = 'algopro-sessions';
+const STORAGE_KEY = 'hexer-sessions';
+const LEGACY_STORAGE_KEYS = ['biplora-sessions', 'algopro-sessions'];
+const ACTIVE_SESSION_KEY = 'hexer-active-session';
+const LEGACY_ACTIVE_SESSION_KEY = 'biplora-active-session';
+const WELCOMED_KEY = 'hexer-welcomed';
+const LEGACY_WELCOMED_KEY = 'biplora-welcomed';
 const IMAGE_LIMIT = 3 * 1024 * 1024;
+const AUTO_SCROLL_THRESHOLD_PX = 96;
 const modules = {
     scripting: {
         title: 'Scripting',
@@ -72,11 +79,11 @@ const modules = {
         title: 'Help & support',
         eyebrow: 'GENERAL HELP / PLATFORM GUIDANCE',
         icon: 'fa-circle-question',
-        description: 'Get guidance on using BIPLORA, fixing common issues, and understanding responsible-use boundaries.',
+        description: 'Get guidance on using HEXER, fixing common issues, and understanding responsible-use boundaries.',
         prompts: [
             'How do I start a new session and keep separate conversation histories?',
             'What should I do if the AI service is unavailable?',
-            'What kinds of security questions can BIPLORA help with responsibly?'
+            'What kinds of security questions can HEXER help with responsibly?'
         ]
     }
 };
@@ -90,10 +97,60 @@ let showDashboard = false;
 let requestController = null;
 let toastTimer = null;
 
+function generateId() {
+    return (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function saveActiveSessionId(id) {
+    try {
+        if (id) localStorage.setItem(ACTIVE_SESSION_KEY, id);
+        else localStorage.removeItem(ACTIVE_SESSION_KEY);
+    } catch (error) {
+        console.warn('[HEXER] Could not store active session id:', error);
+    }
+}
+
+function loadActiveSessionId() {
+    try {
+        const currentId = localStorage.getItem(ACTIVE_SESSION_KEY);
+        if (currentId !== null) return currentId;
+        const legacyId = localStorage.getItem(LEGACY_ACTIVE_SESSION_KEY);
+        if (legacyId !== null) {
+            try {
+                localStorage.setItem(ACTIVE_SESSION_KEY, legacyId);
+            } catch (error) {
+                console.warn('[HEXER] Could not migrate active session id:', error);
+            }
+        }
+        return legacyId;
+    } catch (error) {
+        console.warn('[HEXER] Could not read active session id:', error);
+        return null;
+    }
+}
+
+function setStatusState(state, text) {
+    if (!elements.statusIndicator || !elements.statusText) return;
+    elements.statusIndicator.classList.toggle('is-busy', state === 'busy');
+    elements.statusIndicator.classList.toggle('is-error', state === 'error');
+    elements.statusText.textContent = text;
+}
+
 function loadSessions() {
     try {
         const currentData = localStorage.getItem(STORAGE_KEY);
-        const legacyData = currentData === null ? localStorage.getItem(LEGACY_STORAGE_KEY) : null;
+        let legacyData = null;
+        if (currentData === null) {
+            for (const key of LEGACY_STORAGE_KEYS) {
+                const candidate = localStorage.getItem(key);
+                if (candidate !== null) {
+                    legacyData = candidate;
+                    break;
+                }
+            }
+        }
         const saved = JSON.parse(currentData || legacyData || '[]');
         if (!Array.isArray(saved)) throw new Error('Saved session data is not a list.');
         const validSessions = saved
@@ -102,27 +159,30 @@ function loadSessions() {
                 id: item.id,
                 title: typeof item.title === 'string' ? item.title : 'New Session',
                 module: modules[item.module] ? item.module : null,
+                updatedAt: Number.isFinite(item.updatedAt) ? item.updatedAt : Date.now(),
                 messages: item.messages.filter(message =>
                     message &&
                     ['user', 'assistant'].includes(message.role) &&
                     typeof message.content === 'string'
                 ).map(message => ({
+                    id: typeof message.id === 'string' && message.id ? message.id : generateId(),
                     role: message.role,
                     content: message.content,
-                    ...(typeof message.image === 'string' ? { image: message.image } : {})
+                    ...(typeof message.image === 'string' ? { image: message.image } : {}),
+                    ...(message.role === 'assistant' ? { liked: message.liked === true } : {})
                 }))
             }));
         if (legacyData !== null) {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(validSessions));
             } catch (error) {
-                console.error('[BIPLORA] Could not migrate legacy sessions:', error);
+                console.error('[HEXER] Could not migrate legacy sessions:', error);
                 window.setTimeout(() => showToast('Previous sessions are available, but migration to the new format failed.'), 0);
             }
         }
         return validSessions;
     } catch (error) {
-        console.error('[BIPLORA] Could not load saved sessions:', error);
+        console.error('[HEXER] Could not load saved sessions:', error);
         window.setTimeout(() => showToast('Saved sessions could not be read. A fresh history is ready.'), 0);
         return [];
     }
@@ -131,9 +191,14 @@ function loadSessions() {
 function saveSessions() {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+        return true;
     } catch (error) {
-        console.error('[BIPLORA] Could not save sessions:', error);
-        showToast('Could not save this session. Check browser storage availability.');
+        console.error('[HEXER] Could not save sessions:', error);
+        const isQuota = error && (error.name === 'QuotaExceededError' || error.code === 22);
+        showToast(isQuota
+            ? 'Browser storage is full. Delete old sessions or images to keep saving history.'
+            : 'Could not save this session. Check browser storage availability.');
+        return false;
     }
 }
 
@@ -147,23 +212,40 @@ function showToast(message) {
 function init() {
     renderHistory();
     if (sessions.length) {
-        loadSession(sessions[sessions.length - 1].id);
+        const lastActiveId = loadActiveSessionId();
+        const target = sessions.find(item => item.id === lastActiveId) || sessions[sessions.length - 1];
+        loadSession(target.id);
     } else {
         newSession(false);
     }
-    if (!sessionStorage.getItem('biplora-welcomed')) {
+    if (!sessionStorage.getItem(WELCOMED_KEY) && !sessionStorage.getItem(LEGACY_WELCOMED_KEY)) {
         elements.welcomeModal.classList.remove('hidden');
     }
 }
 
 function newSession(save = true) {
-    const id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    session = { id, title: 'New Session', module: null, messages: [] };
+    if (session && session.messages.length === 0 && !requestController) {
+        const moduleChanged = session.module !== null;
+        activeModule = null;
+        showDashboard = true;
+        session.module = null;
+        currentImage = null;
+        saveActiveSessionId(session.id);
+        if (moduleChanged && save) saveSessions();
+        renderCurrentView();
+        updateTitle();
+        renderHistory();
+        closeSidebar();
+        return;
+    }
+    const id = generateId();
+    session = { id, title: 'New Session', module: null, updatedAt: Date.now(), messages: [] };
     sessions.push(session);
     currentSessionId = id;
     activeModule = null;
     showDashboard = true;
     currentImage = null;
+    saveActiveSessionId(id);
     renderCurrentView();
     updateTitle();
     if (save) saveSessions();
@@ -182,15 +264,20 @@ function loadSession(id) {
     activeModule = modules[session.module] ? session.module : null;
     showDashboard = false;
     currentImage = null;
+    saveActiveSessionId(id);
     renderCurrentView();
-    session.messages.forEach(message => appendMessageUI(message.role, message.content, message.image || null));
+    session.messages.forEach(message => appendMessageUI(message.role, message.content, message.image || null, {
+        messageId: message.id,
+        liked: message.liked === true,
+        sessionId: session.id
+    }));
     updateTitle();
     renderHistory();
     closeSidebar();
 }
 
 function updateTitle() {
-    elements.currentSessionTitle.textContent = session ? session.title : 'BIPLORA Dashboard';
+    elements.currentSessionTitle.textContent = session ? session.title : 'HEXER Dashboard';
 }
 
 function renderCurrentView() {
@@ -200,7 +287,7 @@ function renderCurrentView() {
     elements.welcomeScreen.classList.toggle('hidden', Boolean(activeModule) && !showDashboard || showConversation);
     elements.moduleView.classList.toggle('hidden', !activeModule || showDashboard || showConversation);
     elements.chatBox.classList.toggle('hidden', !showConversation);
-    elements.inputContainer.classList.toggle('hidden', !activeModule);
+    elements.inputContainer.classList.toggle('hidden', !activeModule && !showConversation);
     if (activeModule && !showDashboard && !showConversation) renderModule(activeModule);
     resetImage();
 }
@@ -252,10 +339,13 @@ function renderHistory() {
     reversed.forEach(item => {
         const li = document.createElement('li');
         li.className = `history-item${item.id === currentSessionId ? ' active' : ''}`;
-        li.setAttribute('role', 'button');
-        li.tabIndex = 0;
+        const selectBtn = document.createElement('button');
+        selectBtn.className = 'session-select-btn';
+        selectBtn.type = 'button';
+        if (item.id === currentSessionId) selectBtn.setAttribute('aria-current', 'true');
         const icon = document.createElement('i');
         icon.className = 'fa-solid fa-terminal';
+        icon.setAttribute('aria-hidden', 'true');
         const info = document.createElement('span');
         info.className = 'terminal-info';
         const name = document.createElement('span');
@@ -264,14 +354,16 @@ function renderHistory() {
         const preview = document.createElement('span');
         preview.className = 'terminal-preview';
         const lastMessage = item.messages[item.messages.length - 1];
-        preview.textContent = lastMessage ? lastMessage.content.slice(0, 45) : 'No messages yet';
+        preview.textContent = lastMessage ? lastMessage.content.replace(/\s+/g, ' ').slice(0, 45) : 'No messages yet';
         info.append(name, preview);
+        selectBtn.append(icon, info);
+        selectBtn.addEventListener('click', () => loadSession(item.id));
         const rename = document.createElement('button');
         rename.className = 'rename-session-btn';
         rename.type = 'button';
         rename.setAttribute('aria-label', `Rename ${item.title || 'session'}`);
         rename.title = 'Rename session';
-        rename.innerHTML = '<i class="fa-solid fa-pen"></i>';
+        rename.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
         rename.addEventListener('click', event => {
             event.stopPropagation();
             renameSession(item.id);
@@ -280,19 +372,13 @@ function renderHistory() {
         remove.className = 'delete-session-btn';
         remove.type = 'button';
         remove.setAttribute('aria-label', `Delete ${item.title || 'session'}`);
-        remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+        remove.title = 'Delete session';
+        remove.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
         remove.addEventListener('click', event => {
             event.stopPropagation();
             deleteSession(item.id);
         });
-        li.append(icon, info, rename, remove);
-        li.addEventListener('click', () => loadSession(item.id));
-        li.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                loadSession(item.id);
-            }
-        });
+        li.append(selectBtn, rename, remove);
         elements.historyList.appendChild(li);
     });
 }
@@ -311,6 +397,7 @@ function renameSession(id) {
         return;
     }
     target.title = title;
+    target.updatedAt = Date.now();
     if (currentSessionId === id) updateTitle();
     saveSessions();
     renderHistory();
@@ -321,19 +408,48 @@ function deleteSession(id) {
     if (!target || !window.confirm(`Delete "${target.title || 'this session'}"? This cannot be undone.`)) return;
     sessions = sessions.filter(item => item.id !== id);
     if (currentSessionId === id) {
-        if (sessions.length) loadSession(sessions[sessions.length - 1].id);
-        else newSession(false);
+        if (sessions.length) {
+            loadSession(sessions[sessions.length - 1].id);
+        } else {
+            session = null;
+            currentSessionId = null;
+            newSession(false);
+        }
     }
     saveSessions();
     renderHistory();
 }
 
+function isNearBottom(element) {
+    return element.scrollHeight - element.scrollTop - element.clientHeight <= AUTO_SCROLL_THRESHOLD_PX;
+}
+
+function scrollChatToBottom() {
+    elements.chatBox.scrollTop = elements.chatBox.scrollHeight;
+}
+
+function toggleMessageLike(sessionId, messageId, button) {
+    const targetSession = sessions.find(item => item.id === sessionId);
+    const targetMessage = targetSession?.messages.find(item => item.id === messageId && item.role === 'assistant');
+    if (!targetMessage) return;
+    const nextLiked = !targetMessage.liked;
+    targetMessage.liked = nextLiked;
+    targetSession.updatedAt = Date.now();
+    button.classList.toggle('active', nextLiked);
+    button.setAttribute('aria-pressed', String(nextLiked));
+    button.setAttribute('aria-label', nextLiked ? 'Unlike response' : 'Like response');
+    button.title = nextLiked ? 'Remove like' : 'Like response';
+    button.innerHTML = `<i class="${nextLiked ? 'fa-solid' : 'fa-regular'} fa-thumbs-up" aria-hidden="true"></i><span>${nextLiked ? 'Liked' : 'Like'}</span>`;
+    saveSessions();
+}
+
 function appendMessageUI(role, content, image = null, options = {}) {
     const message = document.createElement('article');
     message.className = `message ${role}${options.error ? ' error-message' : ''}`;
+    if (options.messageId) message.dataset.messageId = options.messageId;
     const label = document.createElement('div');
     label.className = 'message-label';
-    label.textContent = role === 'user' ? 'YOU' : 'BIPLORA';
+    label.textContent = role === 'user' ? 'YOU' : 'HEXER';
     const wrapper = document.createElement('div');
     wrapper.className = 'message-content-wrapper';
     if (image && role === 'user') {
@@ -345,8 +461,18 @@ function appendMessageUI(role, content, image = null, options = {}) {
     }
     const bubble = document.createElement('div');
     bubble.className = 'bubble';
-    if (role === 'assistant' && window.marked && window.DOMPurify) {
+    if (role === 'assistant' && !options.error && window.marked && window.DOMPurify) {
         bubble.innerHTML = DOMPurify.sanitize(marked.parse(content || ''), { USE_PROFILES: { html: true } });
+        bubble.querySelectorAll('a[href]').forEach(link => {
+            link.setAttribute('target', '_blank');
+            link.setAttribute('rel', 'noopener noreferrer');
+        });
+        bubble.querySelectorAll('table').forEach(table => {
+            const tableWrap = document.createElement('div');
+            tableWrap.className = 'table-scroll';
+            table.parentNode.insertBefore(tableWrap, table);
+            tableWrap.appendChild(table);
+        });
         bubble.querySelectorAll('pre code').forEach(block => {
             if (window.hljs) hljs.highlightElement(block);
         });
@@ -355,69 +481,143 @@ function appendMessageUI(role, content, image = null, options = {}) {
             copyCode.className = 'code-copy-btn';
             copyCode.type = 'button';
             copyCode.textContent = 'Copy';
-            copyCode.addEventListener('click', () => copyText(pre.querySelector('code')?.textContent || '', copyCode));
+            copyCode.setAttribute('aria-label', 'Copy code block');
+            copyCode.addEventListener('click', () => copyText(pre.querySelector('code')?.textContent || '', copyCode, 'code'));
             pre.appendChild(copyCode);
         });
     } else {
         bubble.textContent = content || '';
     }
     wrapper.appendChild(bubble);
-    if (role === 'assistant' && !options.error) {
+    if (role === 'assistant' && (!options.error || options.retry)) {
         const tools = document.createElement('div');
         tools.className = 'message-tools';
-        const copy = document.createElement('button');
-        copy.className = 'copy-btn';
-        copy.type = 'button';
-        copy.title = 'Copy response';
-        copy.setAttribute('aria-label', 'Copy response');
-        copy.innerHTML = '<i class="fa-regular fa-copy"></i>';
-        copy.addEventListener('click', () => copyText(content, copy));
-        tools.appendChild(copy);
+        if (!options.error) {
+            const copy = document.createElement('button');
+            copy.className = 'tool-btn copy-btn';
+            copy.type = 'button';
+            copy.title = 'Copy response';
+            copy.setAttribute('aria-label', 'Copy response');
+            copy.innerHTML = '<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>';
+            copy.addEventListener('click', () => copyText(content, copy, 'message'));
+            tools.appendChild(copy);
+
+            if (options.messageId && options.sessionId) {
+                const isLiked = options.liked === true;
+                const like = document.createElement('button');
+                like.className = `tool-btn like-btn${isLiked ? ' active' : ''}`;
+                like.type = 'button';
+                like.title = isLiked ? 'Remove like' : 'Like response';
+                like.setAttribute('aria-label', isLiked ? 'Unlike response' : 'Like response');
+                like.setAttribute('aria-pressed', String(isLiked));
+                like.innerHTML = `<i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-thumbs-up" aria-hidden="true"></i><span>${isLiked ? 'Liked' : 'Like'}</span>`;
+                like.addEventListener('click', () => toggleMessageLike(options.sessionId, options.messageId, like));
+                tools.appendChild(like);
+            }
+        }
+        if (options.retry) {
+            const retry = document.createElement('button');
+            retry.className = 'retry-btn';
+            retry.type = 'button';
+            retry.title = 'Retry response';
+            retry.setAttribute('aria-label', 'Retry response');
+            retry.innerHTML = '<i class="fa-solid fa-rotate-right" aria-hidden="true"></i><span>Retry</span>';
+            retry.addEventListener('click', retryLastMessage);
+            tools.appendChild(retry);
+        }
         wrapper.appendChild(tools);
-    }
-    if (options.retry) {
-        const retry = document.createElement('button');
-        retry.className = 'retry-btn';
-        retry.type = 'button';
-        retry.title = 'Retry response';
-        retry.setAttribute('aria-label', 'Retry response');
-        retry.innerHTML = '<i class="fa-solid fa-rotate-right"></i>';
-        retry.addEventListener('click', retryLastMessage);
-        wrapper.appendChild(retry);
     }
     message.append(label, wrapper);
     elements.chatBox.appendChild(message);
-    elements.chatBox.scrollTop = elements.chatBox.scrollHeight;
+    scrollChatToBottom();
     return message;
 }
 
-async function copyText(text, button) {
-    const originalContent = button.innerHTML;
+function fallbackCopyText(text) {
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.top = '-9999px';
+    helper.style.opacity = '0';
+    document.body.appendChild(helper);
+    helper.select();
+    let ok = false;
     try {
-        await navigator.clipboard.writeText(text);
-        button.innerHTML = '<i class="fa-solid fa-check"></i>';
+        ok = document.execCommand('copy');
+    } catch {
+        ok = false;
+    } finally {
+        helper.remove();
+    }
+    return ok;
+}
+
+async function copyText(text, button, mode = 'message') {
+    const originalContent = button.innerHTML;
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+        } catch (error) {
+            console.warn('[HEXER] Clipboard API failed, trying fallback:', error);
+            copied = fallbackCopyText(text);
+        }
+    } else {
+        copied = fallbackCopyText(text);
+    }
+    if (copied) {
+        button.classList.add('is-copied');
+        button.innerHTML = mode === 'code'
+            ? 'Copied!'
+            : '<i class="fa-solid fa-check" aria-hidden="true"></i><span>Copied!</span>';
         showToast('Copied to clipboard.');
-        window.setTimeout(() => { button.innerHTML = originalContent; }, 1600);
-    } catch (error) {
-        console.error('[BIPLORA] Clipboard access failed:', error);
+        window.setTimeout(() => {
+            button.classList.remove('is-copied');
+            button.innerHTML = originalContent;
+        }, 1600);
+    } else {
         showToast('Clipboard access is unavailable in this browser.');
     }
 }
 
 function createTypingIndicator() {
     const message = document.createElement('article');
-    message.className = 'message assistant';
-    message.setAttribute('aria-label', 'BIPLORA is responding');
+    message.className = 'message assistant typing-indicator';
+    message.setAttribute('aria-label', 'HEXER is thinking');
     const label = document.createElement('div');
     label.className = 'message-label';
-    label.textContent = 'BIPLORA';
+    label.textContent = 'HEXER';
     const bubble = document.createElement('div');
     bubble.className = 'bubble';
-    bubble.innerHTML = '<div class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></div>';
+    const row = document.createElement('div');
+    row.className = 'typing-row';
+    const dots = document.createElement('div');
+    dots.className = 'typing-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.innerHTML = '<span></span><span></span><span></span>';
+    const status = document.createElement('span');
+    status.className = 'typing-status';
+    status.textContent = 'Thinking…';
+    row.append(dots, status);
+    bubble.appendChild(row);
     message.append(label, bubble);
     elements.chatBox.appendChild(message);
-    elements.chatBox.scrollTop = elements.chatBox.scrollHeight;
-    return message;
+    scrollChatToBottom();
+
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+        const seconds = Math.floor((Date.now() - startedAt) / 1000);
+        if (seconds >= 2) status.textContent = `Thinking… ${seconds}s`;
+    }, 1000);
+
+    return {
+        remove() {
+            window.clearInterval(timer);
+            message.remove();
+        }
+    };
 }
 
 function resetImage() {
@@ -445,16 +645,18 @@ function createStreamingMessage() {
     message.className = 'message assistant';
     const label = document.createElement('div');
     label.className = 'message-label';
-    label.textContent = 'BIPLORA';
+    label.textContent = 'HEXER';
     const wrapper = document.createElement('div');
     wrapper.className = 'message-content-wrapper';
     const bubble = document.createElement('div');
-    bubble.className = 'bubble';
+    bubble.className = 'bubble streaming-bubble';
+    const textNode = document.createTextNode('');
+    bubble.appendChild(textNode);
     wrapper.appendChild(bubble);
     message.append(label, wrapper);
     elements.chatBox.appendChild(message);
-    elements.chatBox.scrollTop = elements.chatBox.scrollHeight;
-    return { message, bubble };
+    scrollChatToBottom();
+    return { message, bubble, textNode };
 }
 
 async function readAIStream(response, onDelta) {
@@ -516,21 +718,33 @@ async function readAIStream(response, onDelta) {
     }
 }
 
+function removeTrailingTurnArtifacts() {
+    while (elements.chatBox.lastElementChild) {
+        const lastEl = elements.chatBox.lastElementChild;
+        if (lastEl.classList.contains('error-message') || lastEl.classList.contains('status-message')) {
+            lastEl.remove();
+            continue;
+        }
+        break;
+    }
+}
+
 async function sendMessage(retry = false) {
     if (!session || requestController) return;
     const targetSession = session;
     const targetSessionId = currentSessionId;
     const text = retry ? '' : elements.userInput.value.trim();
-    const lastUserMessage = retry ? [...session.messages].reverse().find(item => item.role === 'user') : null;
+    const lastUserMessage = retry ? [...targetSession.messages].reverse().find(item => item.role === 'user') : null;
     const content = retry ? lastUserMessage && lastUserMessage.content : text;
     const image = retry ? lastUserMessage && lastUserMessage.image : currentImage;
     if (!content) return;
 
     if (!retry) {
-        const userMessage = { role: 'user', content, image: image || null };
-        session.messages.push(userMessage);
-        if (session.messages.filter(item => item.role === 'user').length === 1) {
-            session.title = content.replace(/\s+/g, ' ').slice(0, 38) || 'New Session';
+        const userMessage = { id: generateId(), role: 'user', content, image: image || null };
+        targetSession.messages.push(userMessage);
+        targetSession.updatedAt = Date.now();
+        if (targetSession.messages.filter(item => item.role === 'user').length === 1) {
+            targetSession.title = content.replace(/\s+/g, ' ').slice(0, 38) || 'New Session';
             updateTitle();
         }
         elements.userInput.value = '';
@@ -538,22 +752,31 @@ async function sendMessage(retry = false) {
         resetImage();
         saveSessions();
         renderHistory();
-        appendMessageUI('user', content, image);
+        appendMessageUI('user', content, image, { messageId: userMessage.id });
     } else {
-        const lastAssistant = session.messages[session.messages.length - 1];
-        elements.chatBox.querySelector('.error-message:last-of-type')?.remove();
-        if (lastAssistant && lastAssistant.role === 'assistant') {
-            session.messages.pop();
-            elements.chatBox.querySelector('.message.assistant:last-of-type')?.remove();
+        removeTrailingTurnArtifacts();
+        const lastMessage = targetSession.messages[targetSession.messages.length - 1];
+        if (lastMessage && lastMessage.role === 'assistant') {
+            targetSession.messages.pop();
+            targetSession.updatedAt = Date.now();
+            const lastEl = elements.chatBox.lastElementChild;
+            if (lastEl && lastEl.classList.contains('assistant')) lastEl.remove();
+            saveSessions();
         }
     }
     updateChatVisibility();
     const typing = createTypingIndicator();
-    requestController = new AbortController();
+    const controller = new AbortController();
+    requestController = controller;
+    elements.chatBox.setAttribute('aria-busy', 'true');
+    elements.chatBox.classList.add('is-streaming');
     elements.sendBtn.classList.add('hidden');
+    elements.sendBtn.disabled = true;
     elements.stopBtn.classList.remove('hidden');
     elements.uploadBtn.disabled = true;
     elements.voiceBtn.disabled = true;
+    setStatusState('busy', 'SENDING…');
+
     const contextMessages = targetSession.messages.slice(-80);
     let latestImageMessage = null;
     contextMessages.forEach(item => {
@@ -565,11 +788,33 @@ async function sendMessage(retry = false) {
         image: item === latestImageMessage ? item.image : undefined
     }));
 
-    const controller = new AbortController();
-    requestController = controller;
     let streamingMessage = null;
     let reply = '';
+    let pendingScrollFrame = null;
     const isCurrentSession = () => currentSessionId === targetSessionId;
+    const scheduleScroll = () => {
+        if (pendingScrollFrame !== null || !isCurrentSession() || !isNearBottom(elements.chatBox)) return;
+        pendingScrollFrame = window.requestAnimationFrame(() => {
+            pendingScrollFrame = null;
+            scrollChatToBottom();
+        });
+    };
+    const saveAssistantReply = textContent => {
+        const assistantMessage = { id: generateId(), role: 'assistant', content: textContent, liked: false };
+        targetSession.messages.push(assistantMessage);
+        targetSession.updatedAt = Date.now();
+        if (sessions.includes(targetSession)) {
+            saveSessions();
+            renderHistory();
+        }
+        if (isCurrentSession()) {
+            appendMessageUI('assistant', textContent, null, {
+                messageId: assistantMessage.id,
+                liked: false,
+                sessionId: targetSessionId
+            });
+        }
+    };
 
     try {
         const response = await fetch('/api/ai', {
@@ -578,46 +823,75 @@ async function sendMessage(retry = false) {
             body: JSON.stringify({ messages: apiMessages, stream: true }),
             signal: controller.signal
         });
+        setStatusState('busy', 'THINKING…');
         if (!response.ok) {
             const data = await response.json().catch(() => ({}));
             throw new Error(data.error || `AI service returned HTTP ${response.status}.`);
         }
-        typing.remove();
-        if (isCurrentSession()) streamingMessage = createStreamingMessage();
+
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+            const data = await response.json().catch(() => null);
+            if (!data || typeof data.reply !== 'string' || !data.reply.trim()) {
+                throw new Error(data?.error || 'The AI service returned an empty response.');
+            }
+            typing.remove();
+            reply = data.reply;
+            saveAssistantReply(reply);
+            setStatusState('ready', 'READY');
+            return;
+        }
+
         await readAIStream(response, delta => {
+            if (!delta) return;
+            if (!streamingMessage) {
+                typing.remove();
+                setStatusState('busy', 'STREAMING');
+                if (isCurrentSession()) streamingMessage = createStreamingMessage();
+            }
+            const shouldScroll = isCurrentSession() && isNearBottom(elements.chatBox);
             reply += delta;
             if (streamingMessage) {
-                streamingMessage.bubble.textContent = reply;
-                elements.chatBox.scrollTop = elements.chatBox.scrollHeight;
+                streamingMessage.textNode.appendData(delta);
+                if (shouldScroll) scheduleScroll();
             }
         });
+        typing.remove();
         if (!reply.trim()) throw new Error('The AI service returned an empty response.');
         if (streamingMessage) streamingMessage.message.remove();
-        targetSession.messages.push({ role: 'assistant', content: reply });
-        saveSessions();
-        if (isCurrentSession()) appendMessageUI('assistant', reply);
+        saveAssistantReply(reply);
+        setStatusState('ready', 'READY');
     } catch (error) {
         typing.remove();
         if (streamingMessage) streamingMessage.message.remove();
         if (reply.trim()) {
-            targetSession.messages.push({ role: 'assistant', content: reply });
-            saveSessions();
-            if (isCurrentSession()) appendMessageUI('assistant', reply);
+            saveAssistantReply(reply);
         }
         if (error.name === 'AbortError') {
+            setStatusState('error', 'CANCELLED');
+            window.setTimeout(() => {
+                if (!requestController && elements.statusText.textContent === 'CANCELLED') {
+                    setStatusState('ready', 'READY');
+                }
+            }, 2200);
             if (isCurrentSession()) appendStatus(reply.trim()
                 ? 'Response generation stopped. The partial response was saved.'
                 : 'Response generation stopped.');
         } else {
-            console.error('[BIPLORA] Request failed:', error);
+            console.error('[HEXER] Request failed:', error);
+            setStatusState('error', 'ERROR');
             if (isCurrentSession()) {
                 appendMessageUI('assistant', `Unable to get a response: ${error.message}`, null, { error: true, retry: true });
             }
         }
     } finally {
+        if (pendingScrollFrame !== null) window.cancelAnimationFrame(pendingScrollFrame);
         requestController = null;
+        elements.chatBox.removeAttribute('aria-busy');
+        elements.chatBox.classList.remove('is-streaming');
         elements.stopBtn.classList.add('hidden');
         elements.sendBtn.classList.remove('hidden');
+        elements.sendBtn.disabled = false;
         elements.uploadBtn.disabled = false;
         elements.voiceBtn.disabled = false;
     }
@@ -628,6 +902,7 @@ function appendStatus(text) {
     status.className = 'message status-message';
     status.textContent = text;
     elements.chatBox.appendChild(status);
+    scrollChatToBottom();
 }
 
 function retryLastMessage() {
@@ -642,7 +917,7 @@ function closeSidebar() {
 
 function closeWelcome() {
     elements.welcomeModal.classList.add('hidden');
-    sessionStorage.setItem('biplora-welcomed', 'true');
+    sessionStorage.setItem(WELCOMED_KEY, 'true');
 }
 
 function closeSettings() {
@@ -663,6 +938,9 @@ elements.clearAllBtn.addEventListener('click', () => {
     if (!sessions.length || !window.confirm('Clear all saved sessions? This cannot be undone.')) return;
     if (requestController) requestController.abort();
     sessions = [];
+    session = null;
+    currentSessionId = null;
+    saveActiveSessionId(null);
     newSession(false);
     saveSessions();
     renderHistory();
@@ -676,7 +954,7 @@ elements.downloadChatBtn.addEventListener('click', () => {
     const objectUrl = URL.createObjectURL(new Blob([transcript], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = `${(session.title || 'biplora-session').replace(/[<>:"/\\|?*\x00-\x1F]/g, '-').slice(0, 80)}.txt`;
+    link.download = `${(session.title || 'hexer-session').replace(/[<>:"/\\|?*\x00-\x1F]/g, '-').slice(0, 80)}.txt`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 });
@@ -706,7 +984,7 @@ elements.fileInput.addEventListener('change', event => {
         elements.imagePreviewContainer.classList.remove('hidden');
     };
     reader.onerror = () => {
-        console.error('[BIPLORA] Image file could not be read.');
+        console.error('[HEXER] Image file could not be read.');
         showToast('The selected image could not be read.');
     };
     reader.readAsDataURL(file);
@@ -717,8 +995,10 @@ document.getElementById('helpModuleBtn').addEventListener('click', () => selectM
 document.getElementById('backToDashboard').addEventListener('click', () => {
     activeModule = null;
     showDashboard = true;
-    if (session) session.module = null;
-    saveSessions();
+    if (session && session.module !== null) {
+        session.module = null;
+        saveSessions();
+    }
     renderCurrentView();
     updateTitle();
 });
@@ -762,14 +1042,14 @@ if (SpeechRecognition) {
         elements.userInput.focus();
     };
     recognition.onerror = event => {
-        console.warn('[BIPLORA] Voice input failed:', event.error);
+        console.warn('[HEXER] Voice input failed:', event.error);
         showToast(`Voice input failed: ${event.error}.`);
     };
     elements.voiceBtn.addEventListener('click', () => {
         try {
             recognition.start();
         } catch (error) {
-            console.warn('[BIPLORA] Voice recognition could not start:', error);
+            console.warn('[HEXER] Voice recognition could not start:', error);
             showToast('Voice input is already active or unavailable.');
         }
     });

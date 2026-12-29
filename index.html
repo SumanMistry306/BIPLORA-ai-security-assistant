@@ -2,10 +2,18 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#050505">
-    <meta name="description" content="BIPLORA — a cybersecurity learning and defensive research assistant.">
-    <title>BIPLORA | Cybersecurity AI Assistant</title>
+    <meta name="description" content="HEXER — a cybersecurity learning and defensive research assistant.">
+    <meta property="og:title" content="HEXER | Cybersecurity AI Assistant">
+    <meta property="og:description" content="A browser-based AI assistant for secure coding, responsible public-source research, and defensive cybersecurity learning.">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="HEXER | Cybersecurity AI Assistant">
+    <meta name="twitter:description" content="HEXER — a cybersecurity learning and defensive research assistant.">
+    <link rel="icon" type="image/png" href="assets/hexer-logo-neon.png">
+    <link rel="apple-touch-icon" href="assets/hexer-logo-neon.png">
+    <title>HEXER | Cybersecurity AI Assistant</title>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
@@ -17,9 +25,9 @@
 <div class="app-container">
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
         <div class="sidebar-header">
-            <a class="brand" href="#" id="homeBrand" aria-label="BIPLORA home">
-                <img src="assets/biplora-logo-neon.png" alt="BIPLORA logo" class="brand-logo">
-                <span class="brand-copy"><strong>BIPLORA</strong><small>CYBERSECURITY AI</small></span>
+            <a class="brand" href="#" id="homeBrand" aria-label="HEXER home">
+                <img src="assets/hexer-logo-neon.png" alt="HEXER logo" class="brand-logo">
+                <span class="brand-copy"><strong>HEXER</strong><small>CYBERSECURITY AI</small></span>
             </a>
             <p class="creator">DEVELOPED BY SUMAN</p>
         </div>
@@ -31,7 +39,7 @@
         </div>
         <div class="sidebar-footer">
             <button id="clearAllBtn" class="utility-btn danger"><i class="fa-regular fa-trash-can"></i> Clear history</button>
-            <span class="sidebar-version">BIPLORA · LEARN RESPONSIBLY</span>
+            <span class="sidebar-version">HEXER · LEARN RESPONSIBLY</span>
         </div>
     </aside>
 
@@ -42,11 +50,11 @@
                 <button id="toggleSidebarBtn" class="icon-btn mobile-only" aria-label="Open navigation"><i class="fa-solid fa-bars"></i></button>
                 <div class="session-heading">
                     <span class="eyebrow">SECURE WORKSPACE</span>
-                    <h1 id="currentSessionTitle">BIPLORA Dashboard</h1>
+                    <h1 id="currentSessionTitle">HEXER Dashboard</h1>
                 </div>
             </div>
             <div class="nav-actions">
-                <span class="status-label"><span class="status-dot"></span> READY</span>
+                <span class="status-label" id="statusIndicator" role="status" aria-live="polite"><span class="status-dot"></span> <span id="statusText">READY</span></span>
                 <button id="settingsBtn" class="icon-btn" aria-label="About and help" title="About and help"><i class="fa-solid fa-circle-info"></i></button>
                 <button id="downloadChatBtn" class="icon-btn" aria-label="Export session" title="Export session"><i class="fa-solid fa-arrow-down-to-line"></i></button>
             </div>
@@ -56,7 +64,7 @@
             <div class="dashboard-content">
                 <div class="hero">
                     <div class="hero-logo-wrap">
-                        <img src="assets/biplora-logo-neon.png" alt="BIPLORA original logo" class="hero-logo">
+                        <img src="assets/hexer-logo-neon.png" alt="HEXER logo" class="hero-logo">
                     </div>
                     <div class="hero-copy">
                         <span class="eyebrow accent">INTELLIGENCE. DEFENSE. LEARNING.</span>
@@ -130,7 +138,7 @@
                 <input type="file" id="fileInput" accept="image/*" class="hidden">
                 <button id="uploadBtn" class="input-action-btn" title="Attach an image" aria-label="Attach an image"><i class="fa-regular fa-image"></i></button>
                 <button id="voiceBtn" class="input-action-btn" title="Voice input" aria-label="Start voice input"><i class="fa-solid fa-microphone"></i></button>
-                <textarea id="userInput" rows="1" placeholder="Ask a security or scripting question..." aria-label="Message BIPLORA"></textarea>
+                <textarea id="userInput" rows="1" placeholder="Ask a security or scripting question..." aria-label="Message HEXER"></textarea>
                 <button id="sendBtn" class="send-btn" aria-label="Send message"><i class="fa-solid fa-arrow-up"></i></button>
                 <button id="stopGenerationBtn" class="send-btn stop-btn hidden" aria-label="Stop response"><i class="fa-solid fa-stop"></i></button>
             </div>
@@ -142,9 +150,9 @@
 <div class="modal-backdrop hidden" id="welcomeModal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
     <div class="welcome-modal">
         <button class="modal-close" id="closeWelcomeBtn" aria-label="Close welcome dialog"><i class="fa-solid fa-xmark"></i></button>
-        <img src="assets/biplora-logo-neon.png" alt="" class="modal-logo">
+        <img src="assets/hexer-logo-neon.png" alt="" class="modal-logo">
         <span class="eyebrow accent">DEVELOPED BY SUMAN</span>
-        <h2 id="welcomeTitle">Welcome to BIPLORA</h2>
+        <h2 id="welcomeTitle">Welcome to HEXER</h2>
         <p>Your intelligent cybersecurity AI assistant.</p>
         <button class="primary-btn" id="enterDashboardBtn">Enter dashboard <i class="fa-solid fa-arrow-right"></i></button>
     </div>
@@ -153,9 +161,9 @@
 <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="info-modal">
         <button class="modal-close" id="closeSettingsBtn" aria-label="Close help dialog"><i class="fa-solid fa-xmark"></i></button>
-        <span class="eyebrow accent">BIPLORA / SUPPORT</span>
+        <span class="eyebrow accent">HEXER / SUPPORT</span>
         <h2 id="settingsTitle">Help &amp; responsible use</h2>
-        <p>BIPLORA supports defensive learning, secure coding, lawful public-source research, and practice in systems you own or are explicitly authorized to test.</p>
+        <p>HEXER supports defensive learning, secure coding, lawful public-source research, and practice in systems you own or are explicitly authorized to test.</p>
         <ul>
             <li>Never share passwords, API keys, or private information in a chat.</li>
             <li>Use lab guidance only in controlled, authorized environments.</li>

@@ -43,5 +43,5 @@ app.use((error, req, res, next) => {
 
 // ✅ START
 app.listen(PORT, () => {
-  console.log(`[BIPLORA] Server running at http://localhost:${PORT}`);
+  console.log(`[HEXER] Server running at http://localhost:${PORT}`);
 });
